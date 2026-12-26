@@ -92,6 +92,13 @@ export class CarBody {
     t.locate(this.x, this.z, this.loc.i, this.loc); this.pose(dt);
     void f;
   }
+  // Looks only, for a car whose motion comes from another phone: surfaces, tyre slip, wheel spin, body pose
+  ghost(dt, snap) {
+    const t = this.t, S = SPEC; t.locate(this.x, this.z, this.loc.i, this.loc); const { i, lat } = this.loc, fx = Math.sin(this.yaw), fz = Math.cos(this.yaw), along = fx * t.nx[i] + fz * t.nz[i], across = -fz * t.nx[i] + fx * t.nz[i]; this.offroad = 0;
+    for (let q = 0; q < 4; q++) { const s = (this.surf[q] = t.surfaceType(i, lat + along * (q < 2 ? S.a : -S.b) + across * (q & 1 ? 0.92 : -0.92))); if (s >= SURF.GRASS) this.offroad += 0.25; }
+    const den = Math.max(Math.abs(this.vx), 2.5); this.slipF = Math.atan2(this.vy + this.w * S.a, den) - this.delta * (this.vx >= 0 ? 1 : -1); this.slipR = Math.atan2(this.vy - this.w * S.b, den); this.spin = 0;
+    this.wheelRot += (this.vx / S.r) * dt; this.impact *= Math.exp(-6 * dt); this.scrape *= Math.exp(-10 * dt); this.pose(snap ? 1 : dt);
+  }
   shiftGear(n) {
     const g = clamp(this.gear + n, 1, 6); if (g === this.gear) return false;
     if (n < 0 && (Math.abs(this.vx) / SPEC.r) * SPEC.gears[g - 1] * SPEC.final * 9.549 > 8500) return false;

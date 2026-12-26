@@ -1,0 +1,14 @@
+{
+  "name": "micky-relay",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Passes messages between phones racing in the same Micky GT room",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.177.0"
+  }
+}
