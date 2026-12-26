@@ -7,9 +7,18 @@ export class Input {
     const map = { ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', ArrowUp: 'g', KeyW: 'g', ArrowDown: 'b', KeyS: 'b', Space: 'b' };
     addEventListener('keydown', (e) => { if (e.target.closest?.('button,input') && e.code === 'Space') return; const k = map[e.code]; if (k) { this.keys.add(k); this.used = 'keys'; e.preventDefault(); } if (!e.repeat) { if (e.code === 'KeyC') this.on.camera?.(); if (e.code === 'Escape' || e.code === 'KeyP') this.on.pause?.(); if (e.code === 'KeyR') this.on.reset?.(); if (e.code === 'KeyE') this.on.shift?.(1); if (e.code === 'KeyQ') this.on.shift?.(-1); } });
     addEventListener('keyup', (e) => { const k = map[e.code]; if (k) this.keys.delete(k); }); addEventListener('blur', () => this.clear());
-    this.onTilt = (e) => { if (e.beta == null) return; const a = (screen.orientation?.angle ?? window.orientation ?? 0) % 360; let v = a === 90 ? e.beta : a === 270 || a === -90 ? -e.beta : a === 180 ? -e.gamma : e.gamma; if (this.tiltZero === null) this.tiltZero = clamp(v, -12, 12); this.tilt = clamp((v - this.tiltZero) / 24, -1, 1); this.gotTilt = true; };
+    this.onTilt = (e) => { if (e.beta == null) return; const a = (screen.orientation?.angle ?? window.orientation ?? 0) % 360; let v = a === 90 ? e.beta : a === 270 || a === -90 ? -e.beta : a === 180 ? -e.gamma : e.gamma; if (this.tiltZero === null) this.tiltZero = clamp(v, -12, 12); this.tilt = clamp((v - this.tiltZero) / 24, -1, 1); if (!this.gotTilt) { this.gotTilt = true; this.on.tilt?.(); } };
   }
-  async enableTilt() { const D = window.DeviceOrientationEvent; if (!D) return false; if (D.requestPermission) { try { if ((await D.requestPermission()) !== 'granted') return false; } catch { return false; } } removeEventListener('deviceorientation', this.onTilt); this.tiltZero = null; addEventListener('deviceorientation', this.onTilt); return true; }
+  // Tilt counts as active only once readings arrive; until then steering falls back to slide
+  get mode() { return this.s.steering === 'tilt' && !this.gotTilt ? 'slide' : this.s.steering; }
+  // Must be called directly from a tap. iOS shows its popup once, then repeats the stored answer silently.
+  async enableTilt() {
+    this.tiltZero = null; if (this.gotTilt) return true; const D = window.DeviceOrientationEvent; if (!D) return false;
+    if (D.requestPermission) { try { if ((await D.requestPermission()) !== 'granted') return false; } catch { return false; } }
+    removeEventListener('deviceorientation', this.onTilt); addEventListener('deviceorientation', this.onTilt);
+    for (let n = 0; n < 30 && !this.gotTilt; n++) await new Promise((r) => setTimeout(r, 50)); // Android can block sensors without saying so
+    return !!this.gotTilt;
+  }
   bind(root) {
     const zone = root.querySelector('#steer'), knob = root.querySelector('#knob'), btn = (id, k, analog) => {
       const el = root.querySelector(id), ids = new Set(); const upd = (e) => { if (analog) { const r = el.getBoundingClientRect(); this.touch[k] = clamp(0.55 + 1.3 * (1 - (e.clientY - r.top) / r.height), 0.55, 1); } else this.touch[k] = 1; };
@@ -24,7 +33,7 @@ export class Input {
   }
   clear() { this.keys.clear(); for (const k in this.touch) this.touch[k] = 0; }
   update(dt, speed) {
-    const K = this.keys, T = this.touch, mode = this.s.steering, sens = this.s.sensitivity; let dig = (K.has('r') ? 1 : 0) - (K.has('l') ? 1 : 0), an = null, g = Math.max(T.gas, K.has('g') ? 1 : 0), b = Math.max(T.brake, K.has('b') ? 1 : 0);
+    const K = this.keys, T = this.touch, mode = this.mode, sens = this.s.sensitivity; let dig = (K.has('r') ? 1 : 0) - (K.has('l') ? 1 : 0), an = null, g = Math.max(T.gas, K.has('g') ? 1 : 0), b = Math.max(T.brake, K.has('b') ? 1 : 0);
     if (mode === 'buttons') dig = dig || T.right - T.left; else if (mode === 'tilt') { const v = this.tilt; an = Math.sign(v) * Math.max(0, Math.abs(v) - 0.03) * 1.15; } else an = T.slide;
     const pad = navigator.getGamepads ? [...navigator.getGamepads()].find((p) => p && p.connected) : null; if (pad) { const x = pad.axes[0] || 0; if (Math.abs(x) > 0.08) an = (Math.abs(x) - 0.08) / 0.92 * Math.sign(x); g = Math.max(g, pad.buttons[7]?.value || 0, pad.buttons[0]?.value || 0); b = Math.max(b, pad.buttons[6]?.value || 0, pad.buttons[1]?.value || 0); }
     if (this.s.autoGas && b < 0.05) g = 1;

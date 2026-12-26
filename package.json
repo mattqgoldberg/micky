@@ -5,7 +5,7 @@
   "description": "3D race car game for the browser, built for phones",
   "type": "module",
   "scripts": {
-    "build": "esbuild src/main.js --bundle --minify --format=esm --target=es2020 --outfile=docs/game.js",
+    "build": "node scripts/build.mjs",
     "dev": "esbuild src/main.js --bundle --sourcemap=inline --format=esm --target=es2020 --outfile=docs/game.js --servedir=docs --watch"
   },
   "dependencies": {
